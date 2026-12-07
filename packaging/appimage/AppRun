@@ -10,7 +10,8 @@ export PYTHONNOUSERSITE=1
 AWDL_IFACE="awdl0"
 CHANNEL="${OPENDROP_CHANNEL:-6}"
 OUTPUT="${OPENDROP_OUTPUT:-$(xdg-user-dir DOWNLOAD 2>/dev/null || echo "$HOME/Downloads")/AirDrop}"
-NAME="${OPENDROP_NAME:-$(hostname -s 2>/dev/null || hostname)}"
+HOST="$(cat /proc/sys/kernel/hostname 2>/dev/null || echo linux)"
+NAME="${OPENDROP_NAME:-${HOST%%.*}}"
 
 usage() {
     cat <<USAGE
