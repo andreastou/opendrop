@@ -67,7 +67,10 @@ if [[ -z "$LIBARCHIVE_SO" ]]; then
 fi
 cp -L "$LIBARCHIVE_SO" "$APPDIR/usr/lib/libarchive.so.13"
 bundle_libs "$LIBARCHIVE_SO" "$APPDIR/usr/lib"
-patchelf --set-rpath '$ORIGIN' "$APPDIR/usr/lib/libarchive.so.13"
+# RUNPATH is not inherited by dependencies, so every bundled library needs it
+for so in "$APPDIR"/usr/lib/*.so*; do
+    patchelf --set-rpath '$ORIGIN' "$so"
+done
 
 echo "== Desktop integration"
 cp "$SRC/AppRun" "$APPDIR/AppRun"
