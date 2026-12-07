@@ -10,7 +10,7 @@ with open(join(this_dir, "README.md"), encoding="utf-8") as file:
 setup(
     name="opendrop",
     version=__version__,
-    python_requires=">=3.9",
+    python_requires=">=3.10",
     description="An open Apple AirDrop implementation",
     long_description=long_description,
     long_description_content_type="text/markdown",
@@ -27,7 +27,7 @@ setup(
         "Operating System :: POSIX :: Linux",
         "Natural Language :: English",
         "Programming Language :: Python :: 3",
-        "Programming Language :: Python :: 3.9",
+        "Programming Language :: Python :: 3.10",
         "Programming Language :: Python :: 3.12",
         "Programming Language :: Python :: 3.13",
     ],

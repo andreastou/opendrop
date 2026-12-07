@@ -2,7 +2,7 @@
 # Build OpenDrop-x86_64.AppImage. Meant for Ubuntu 22.04 (GitHub Actions);
 # the result runs on newer distros such as Bazzite/Fedora.
 #
-# Needs: build-essential cmake git curl patchelf file python3-venv
+# Needs: build-essential cmake git curl patchelf file python3-venv librsvg2-bin
 #        libpcap-dev libev-dev libnl-3-dev libnl-genl-3-dev libnl-route-3-dev libarchive13
 set -euo pipefail
 
@@ -72,9 +72,10 @@ patchelf --set-rpath '$ORIGIN' "$APPDIR/usr/lib/libarchive.so.13"
 echo "== Desktop integration"
 cp "$SRC/AppRun" "$APPDIR/AppRun"
 cp "$SRC/opendrop.desktop" "$APPDIR/opendrop.desktop"
-cp "$SRC/opendrop.svg" "$APPDIR/opendrop.svg"
-mkdir -p "$APPDIR/usr/share/icons/hicolor/scalable/apps"
+mkdir -p "$APPDIR/usr/share/icons/hicolor/scalable/apps" "$APPDIR/usr/share/icons/hicolor/256x256/apps"
 cp "$SRC/opendrop.svg" "$APPDIR/usr/share/icons/hicolor/scalable/apps/opendrop.svg"
+rsvg-convert -w 256 -h 256 "$SRC/opendrop.svg" -o "$APPDIR/usr/share/icons/hicolor/256x256/apps/opendrop.png"
+cp "$APPDIR/usr/share/icons/hicolor/256x256/apps/opendrop.png" "$APPDIR/opendrop.png"
 chmod +x "$APPDIR/AppRun" "$APPDIR/usr/lib/owl/owl" "$APPDIR/usr/lib/owl/owl-root.sh"
 
 echo "== Smoke test"

@@ -20,13 +20,23 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y build-essential cmake git curl patchelf file \
             python3-venv libpcap-dev libev-dev libnl-3-dev libnl-genl-3-dev \
-            libnl-route-3-dev libarchive13 libfuse2
+            libnl-route-3-dev libarchive13 libfuse2 librsvg2-bin
       - name: Build AppImage
         run: packaging/appimage/build.sh
       - name: Check the AppImage starts
         run: |
           ./dist/OpenDrop-x86_64.AppImage --appimage-extract-and-run help
           ./dist/OpenDrop-x86_64.AppImage --appimage-extract-and-run opendrop --help
+      - name: Check it runs on Fedora (the base of Bazzite)
+        run: |
+          docker run --rm -v "$PWD/dist:/dist" fedora:latest bash -c '
+            set -e
+            cd /tmp && /dist/OpenDrop-x86_64.AppImage --appimage-extract >/dev/null
+            ./squashfs-root/AppRun opendrop --help
+            ./squashfs-root/AppRun check || true
+            LD_LIBRARY_PATH=squashfs-root/usr/lib/owl/lib ldd squashfs-root/usr/lib/owl/owl | grep "not found" && exit 1
+            LD_LIBRARY_PATH=squashfs-root/usr/lib/owl/lib squashfs-root/usr/lib/owl/owl -i none 2>&1 | head -n 3 || true
+            echo fedora-ok'
       - uses: actions/upload-artifact@v4
         with:
           name: OpenDrop-x86_64.AppImage
