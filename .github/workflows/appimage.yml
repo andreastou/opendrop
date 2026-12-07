@@ -31,6 +31,8 @@ jobs:
         run: |
           docker run --rm -v "$PWD/dist:/dist" fedora:latest bash -c '
             set -e
+            # libraries every Fedora desktop (and Bazzite) already has
+            dnf install -y -q dbus-libs systemd-libs >/dev/null
             cd /tmp && /dist/OpenDrop-x86_64.AppImage --appimage-extract >/dev/null
             ./squashfs-root/AppRun opendrop --help
             ./squashfs-root/AppRun check || true
