@@ -16,9 +16,11 @@ GNU General Public License for more details.
 You should have received a copy of the GNU General Public License
 along with this program.  If not, see <https://www.gnu.org/licenses/>.
 """
+
 import io
 import json
 import logging
+import os
 import platform
 import plistlib
 import socket
@@ -33,6 +35,13 @@ from zeroconf import IPVersion, ServiceInfo, Zeroconf
 from .util import AirDropUtil
 
 logger = logging.getLogger(__name__)
+
+# Files come from untrusted senders: never write outside the receive directory
+SAFE_EXTRACT_FLAGS = (
+    libarchive.extract.EXTRACT_SECURE_NODOTDOT
+    | libarchive.extract.EXTRACT_SECURE_NOABSOLUTEPATHS
+    | libarchive.extract.EXTRACT_SECURE_SYMLINKS
+)
 
 
 class AirDropServer:
@@ -290,13 +299,19 @@ class AirDropServerHandler(BaseHTTPRequestHandler):
                 self.total += length
                 return length
 
-        def extract_stream(stream, flags=0):
+        def extract_stream(stream, flags=SAFE_EXTRACT_FLAGS):
             """
-            Extracts an archive from memory into the current directory.
+            Extracts an archive from memory into the receive directory.
             """
 
-            with libarchive.read.stream_reader(stream) as archive:
-                libarchive.extract.extract_entries(archive, flags)
+            os.makedirs(self.config.receive_dir, exist_ok=True)
+            old_cwd = os.getcwd()
+            os.chdir(self.config.receive_dir)
+            try:
+                with libarchive.read.stream_reader(stream) as archive:
+                    libarchive.extract.extract_entries(archive, flags)
+            finally:
+                os.chdir(old_cwd)
 
         logger.info("Receiving file(s) ...")
         start = time.time()
@@ -306,8 +321,14 @@ class AirDropServerHandler(BaseHTTPRequestHandler):
         transferred = reader.total / 1024.0 / 1024.0
         speed = transferred / (time.time() - start)
         logger.info(
-            f"File(s) received (size {transferred:.02f} MB, speed {speed:.02f} MB/s)"
+            f"File(s) received in {self.config.receive_dir} "
+            f"(size {transferred:.02f} MB, speed {speed:.02f} MB/s)"
         )
+        if self.config.notify:
+            AirDropUtil.notify(
+                "File received",
+                f"{transferred:.02f} MB saved to {self.config.receive_dir}",
+            )
 
         self.send_response(200)
         self.send_header("Content-Length", 0)

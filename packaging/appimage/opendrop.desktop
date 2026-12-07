@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=OpenDrop
+GenericName=AirDrop receiver
+Comment=Receive files from an iPhone over AirDrop
+Exec=AppRun receive
+Icon=opendrop
+Terminal=true
+Categories=Network;FileTransfer;

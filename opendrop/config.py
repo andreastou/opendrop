@@ -23,8 +23,7 @@ import random
 import socket
 import ssl
 import subprocess
-
-from pkg_resources import resource_filename
+from importlib import resources
 
 logger = logging.getLogger(__name__)
 
@@ -64,6 +63,8 @@ class AirDropConfig:
         phone=None,
         debug=False,
         interface=None,
+        receive_dir=None,
+        notify=False,
     ):
         self.airdrop_dir = os.path.expanduser(airdrop_dir)
 
@@ -91,6 +92,11 @@ class AirDropConfig:
             interface = "awdl0"
         self.interface = interface
 
+        if receive_dir is None:
+            receive_dir = os.getcwd()
+        self.receive_dir = os.path.abspath(os.path.expanduser(receive_dir))
+        self.notify = notify
+
         if email is None:
             email = []
         self.email = email
@@ -104,7 +110,9 @@ class AirDropConfig:
             | AirDropReceiverFlags.SUPPORTS_DISCOVER_MAYBE
         )
 
-        self.root_ca_file = resource_filename("opendrop", "certs/apple_root_ca.pem")
+        self.root_ca_file = str(
+            resources.files("opendrop").joinpath("certs", "apple_root_ca.pem")
+        )
         if not os.path.exists(self.root_ca_file):
             raise FileNotFoundError(
                 f"Need Apple root CA certificate: {self.root_ca_file}"
@@ -154,15 +162,13 @@ class AirDropConfig:
             check=True,
         )
 
-    def get_ssl_context(self):
-
-        ctx = ssl.SSLContext(  # lgtm[py/insecure-protocol], TODO see https://github.com/Semmle/ql/issues/2554
-            ssl.PROTOCOL_TLS
-        )
-        ctx.options |= ssl.OP_NO_TLSv1  # TLSv1.0 is insecure
+    def get_ssl_context(self, server_side=True):
+        protocol = ssl.PROTOCOL_TLS_SERVER if server_side else ssl.PROTOCOL_TLS_CLIENT
+        ctx = ssl.SSLContext(protocol)
+        ctx.minimum_version = ssl.TLSVersion.TLSv1_2
         ctx.load_cert_chain(self.cert_file, keyfile=self.key_file)
         ctx.load_verify_locations(cafile=self.root_ca_file)
-        ctx.verify_mode = (
-            ssl.CERT_NONE
-        )  # we accept self-signed certificates as does Apple
+        # we accept self-signed certificates as does Apple
+        ctx.check_hostname = False
+        ctx.verify_mode = ssl.CERT_NONE
         return ctx

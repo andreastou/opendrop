@@ -67,6 +67,16 @@ class AirDropCli:
         parser.add_argument(
             "-i", "--interface", help="Which AWDL interface to use", default="awdl0"
         )
+        parser.add_argument(
+            "-o",
+            "--output",
+            help="Directory for received files (default: current directory)",
+        )
+        parser.add_argument(
+            "--notify",
+            help="Show a desktop notification when a file arrives",
+            action="store_true",
+        )
         args = parser.parse_args(args)
 
         if args.debug:
@@ -86,6 +96,8 @@ class AirDropCli:
             computer_model=args.model,
             debug=args.debug,
             interface=args.interface,
+            receive_dir=args.output,
+            notify=args.notify,
         )
         self.server = None
         self.client = None
@@ -127,7 +139,7 @@ class AirDropCli:
         finally:
             self.browser.stop()
             logger.debug(f"Save discovery results to {self.config.discovery_report}")
-            with open(self.config.discovery_report, "w") as f:
+            with open(self.config.discovery_report, "w", encoding="utf-8") as f:
                 json.dump(self.discover, f)
 
     def _found_receiver(self, info):
@@ -207,7 +219,7 @@ class AirDropCli:
             logger.warning(
                 f"Old discovery report ({age:.1f} seconds), consider running 'opendrop find' again"
             )
-        with open(self.config.discovery_report, "r") as f:
+        with open(self.config.discovery_report, "r", encoding="utf-8") as f:
             infos = json.load(f)
 
         # (1) try 'index'

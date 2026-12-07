@@ -1,5 +1,7 @@
-from opendrop.server import AirDropServer
+import pytest
+
 from opendrop.config import AirDropConfig
+from opendrop.server import AirDropServer
 
 
 def get_loopback():
@@ -11,6 +13,17 @@ def get_loopback():
     return None
 
 
+def _has_ipv6():
+    import socket
+
+    try:
+        socket.socket(socket.AF_INET6).close()
+        return True
+    except OSError:
+        return False
+
+
+@pytest.mark.skipif(not _has_ipv6(), reason="IPv6 not available")
 def test_server_setup():
     loopback = get_loopback()
     assert loopback is not None, "Could not find loopback interface"

@@ -30,7 +30,7 @@ import fleep
 import libarchive
 from zeroconf import IPVersion, ServiceBrowser, Zeroconf
 
-from .util import AbsArchiveWrite, AirDropUtil
+from .util import AirDropUtil
 
 logger = logging.getLogger(__name__)
 
@@ -79,6 +79,11 @@ class AirDropBrowser:
         if self.callback_add is not None:
             self.callback_add(info)
 
+    def update_service(
+        self, zeroconf, service_type, name
+    ):  # pylint: disable=unused-argument
+        logger.debug(f"Update service {name}")
+
     def remove_service(self, zeroconf, service_type, name):
         info = zeroconf.get_service_info(service_type, name)
         logger.debug(f"Remove service {name}")
@@ -110,7 +115,7 @@ class AirDropClient:
                 self.receiver_host,
                 self.receiver_port,
                 interface_name=self.config.interface,
-                context=self.config.get_ssl_context(),
+                context=self.config.get_ssl_context(server_side=False),
             )
         self.http_conn.request("POST", url, body=body, headers=_headers)
         http_resp = self.http_conn.getresponse()
@@ -158,11 +163,13 @@ class AirDropClient:
         def file_entries(files):
             for file in files:
                 file_name = os.path.basename(file)
+                with open(file, "rb") as fh:
+                    file_flp = fleep.get(fh.read(128))
                 file_entry = {
                     "FileName": file_name,
-                    "FileType": AirDropUtil.get_uti_type(flp),
+                    "FileType": AirDropUtil.get_uti_type(file_flp),
                     "FileBomPath": os.path.join(".", file_name),
-                    "FileIsDirectory": os.path.isdir(file_name),
+                    "FileIsDirectory": os.path.isdir(file),
                     "ConvertMediaFormats": 0,
                 }
                 yield file_entry
@@ -204,14 +211,11 @@ class AirDropClient:
         # Create archive in memory ...
         stream = io.BytesIO()
         with libarchive.custom_writer(
-            stream.write,
-            "cpio",
-            filter_name="gzip",
-            archive_write_class=AbsArchiveWrite,
+            stream.write, "cpio", filter_name="gzip"
         ) as archive:
             for f in [file_path]:
                 ff = os.path.basename(f)
-                archive.add_abs_file(f, os.path.join(".", ff))
+                archive.add_file(f, pathname=os.path.join(".", ff))
         stream.seek(0)
 
         # ... then send in chunked mode
@@ -245,13 +249,10 @@ class HTTPSConnectionAWDL(HTTPSConnection):
         self,
         host,
         port=None,
-        key_file=None,
-        cert_file=None,
         timeout=None,
         source_address=None,
         *,
         context=None,
-        check_hostname=None,
         interface_name=None,
     ):
 
@@ -266,12 +267,9 @@ class HTTPSConnectionAWDL(HTTPSConnection):
         super(HTTPSConnectionAWDL, self).__init__(
             host=host,
             port=port,
-            key_file=key_file,
-            cert_file=cert_file,
             timeout=timeout,
             source_address=source_address,
             context=context,
-            check_hostname=check_hostname,
         )
 
         self.interface_name = interface_name

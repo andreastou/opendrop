@@ -1,3 +1,5 @@
+import pytest
+
 from opendrop.client import AirDropBrowser
 from opendrop.config import AirDropConfig
 
@@ -11,6 +13,17 @@ def get_loopback():
     return None
 
 
+def _has_ipv6():
+    import socket
+
+    try:
+        socket.socket(socket.AF_INET6).close()
+        return True
+    except OSError:
+        return False
+
+
+@pytest.mark.skipif(not _has_ipv6(), reason="IPv6 not available")
 def test_browser_setup():
     loopback = get_loopback()
     assert loopback is not None, "Could not find loopback interface"

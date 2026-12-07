@@ -88,6 +88,22 @@ $ opendrop receive
 ```
 
 
+## Linux AppImage (Bazzite, Fedora, SteamOS and others)
+
+This fork ships OpenDrop and [OWL](https://github.com/seemoo-lab/owl) together as one AppImage, so nothing has to be installed on immutable distros like Bazzite.
+
+1. Download `OpenDrop-x86_64.AppImage` from the latest [Actions run](../../actions/workflows/appimage.yml) or release, then `chmod +x OpenDrop-x86_64.AppImage`.
+2. Check your Wi-Fi card: `./OpenDrop-x86_64.AppImage check`. AWDL needs a card with monitor mode **and** frame injection (Atheros ath9k and many MediaTek mt76 chips work; most Intel and Realtek built-in cards do not).
+3. Receive: `./OpenDrop-x86_64.AppImage` (same as `receive`). You will be asked for your password, because OWL needs root to drive the Wi-Fi card.
+4. On the iPhone, set AirDrop to **Everyone for 10 Minutes**, share a file and pick your PC. Files land in `~/Downloads/AirDrop`.
+
+While it runs, the Wi-Fi card is used only for AirDrop and is disconnected from your network; it reconnects when you press Ctrl+C. Use Ethernet or a second USB Wi-Fi adapter to stay online. Settings such as `OPENDROP_WIFI`, `OPENDROP_CHANNEL` and `OPENDROP_OUTPUT` are listed under `./OpenDrop-x86_64.AppImage help`.
+
+To build it yourself on Ubuntu 22.04 or newer, run `packaging/appimage/build.sh` (dependencies are listed at the top of the script).
+
+Note that OpenDrop accepts every file sent to it while it runs, from anyone nearby who can see it.
+
+
 ## Current Limitations/TODOs
 
 OpenDrop is the result of a research project and, thus, has several limitations (non-exhaustive list below). I do not have the capacity to work on them myself but am happy to provide assistance if somebody else want to take them on.

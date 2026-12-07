@@ -1,0 +1,176 @@
+#!/bin/bash
+# OpenDrop AppImage launcher: starts OWL (AWDL) as root, then runs OpenDrop as you.
+set -euo pipefail
+
+HERE="$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")"
+PY="$HERE/usr/python/bin/python3"
+export LIBARCHIVE="$HERE/usr/lib/libarchive.so.13"
+export PYTHONNOUSERSITE=1
+
+AWDL_IFACE="awdl0"
+CHANNEL="${OPENDROP_CHANNEL:-6}"
+OUTPUT="${OPENDROP_OUTPUT:-$(xdg-user-dir DOWNLOAD 2>/dev/null || echo "$HOME/Downloads")/AirDrop}"
+NAME="${OPENDROP_NAME:-$(hostname -s 2>/dev/null || hostname)}"
+
+usage() {
+    cat <<USAGE
+OpenDrop for Linux (AppImage)
+
+Usage: $(basename "${APPIMAGE:-$0}") [command] [options]
+
+Commands:
+  receive          Show up in your iPhone's AirDrop menu and save files (default)
+  find             List nearby AirDrop devices
+  send -r R -f F   Send file F to receiver R (run 'find' first)
+  check            Check whether your Wi-Fi card can run AWDL
+  opendrop ARGS    Run the opendrop CLI directly (OWL must already be running)
+  help             Show this help
+
+Environment:
+  OPENDROP_WIFI     Wi-Fi interface to use (default: first wireless interface)
+  OPENDROP_CHANNEL  AWDL channel: 6, 44 or 149 (default: 6)
+  OPENDROP_OUTPUT   Folder for received files (default: ~/Downloads/AirDrop)
+  OPENDROP_NAME     Name shown on the iPhone (default: this computer's hostname)
+
+While OpenDrop runs, the Wi-Fi card is used only for AirDrop, so that card is
+disconnected from your Wi-Fi network. Use Ethernet, or a second USB Wi-Fi
+adapter, to stay online.
+USAGE
+}
+
+find_wifi() {
+    if [[ -n "${OPENDROP_WIFI:-}" ]]; then
+        echo "$OPENDROP_WIFI"
+        return
+    fi
+    local dev
+    for dev in /sys/class/net/*; do
+        [[ -d "$dev/wireless" || -e "$dev/phy80211" ]] || continue
+        [[ "$(basename "$dev")" == "$AWDL_IFACE" ]] && continue
+        basename "$dev"
+        return
+    done
+    return 1
+}
+
+awdl_ready() {
+    [[ -e "/sys/class/net/$AWDL_IFACE" ]] && grep -q " $AWDL_IFACE\$" /proc/net/if_inet6 2>/dev/null
+}
+
+check_card() {
+    local iface phy
+    if ! iface="$(find_wifi)"; then
+        echo "No Wi-Fi interface found." >&2
+        return 1
+    fi
+    echo "Wi-Fi interface: $iface"
+    if [[ -e "/sys/class/net/$iface/device/driver" ]]; then
+        echo "Driver: $(basename "$(readlink -f "/sys/class/net/$iface/device/driver")")"
+    fi
+    if ! command -v iw >/dev/null; then
+        echo "'iw' is not installed, so monitor mode support cannot be checked."
+        return 0
+    fi
+    phy="$(basename "$(readlink -f "/sys/class/net/$iface/phy80211")")"
+    if iw phy "$phy" info | sed -n '/Supported interface modes/,/Band/p' | grep -q '\* monitor'; then
+        echo "Monitor mode: supported"
+        echo "AWDL needs monitor mode with frame injection. Most Intel cards cannot inject;"
+        echo "Atheros (ath9k) and many MediaTek (mt76) cards can."
+    else
+        echo "Monitor mode: NOT supported. This card cannot run AWDL." >&2
+        return 1
+    fi
+}
+
+ROOT_FD=""
+RUNDIR=""
+
+start_owl() {
+    if awdl_ready; then
+        echo "Using existing $AWDL_IFACE interface."
+        return
+    fi
+    local iface
+    if ! iface="$(find_wifi)"; then
+        echo "No Wi-Fi interface found. Set OPENDROP_WIFI to your Wi-Fi interface." >&2
+        exit 1
+    fi
+    echo "Starting AWDL on $iface (channel $CHANNEL). This disconnects $iface from Wi-Fi until you quit."
+
+    # Root cannot read inside the AppImage's FUSE mount, so copy OWL out first.
+    RUNDIR="$(mktemp -d /tmp/opendrop-owl.XXXXXX)"
+    cp -r "$HERE/usr/lib/owl/." "$RUNDIR/"
+    chmod -R a+rX "$RUNDIR"
+
+    local elevate
+    if command -v pkexec >/dev/null; then
+        elevate=(pkexec)
+    elif command -v sudo >/dev/null; then
+        elevate=(sudo)
+    else
+        echo "Need pkexec or sudo to start OWL as root." >&2
+        exit 1
+    fi
+
+    # The root helper stops OWL when this pipe closes, i.e. when we exit.
+    exec {ROOT_FD}> >("${elevate[@]}" "$RUNDIR/owl-root.sh" "$RUNDIR" "$iface" "$CHANNEL")
+    trap stop_owl EXIT
+    trap 'exit 130' INT TERM
+
+    local i
+    for i in $(seq 1 60); do
+        if awdl_ready; then
+            echo "AWDL is up."
+            return
+        fi
+        sleep 0.5
+    done
+    echo "AWDL interface did not come up. Run '$(basename "${APPIMAGE:-$0}") check', or see the OWL output above." >&2
+    exit 1
+}
+
+stop_owl() {
+    if [[ -n "$ROOT_FD" ]]; then
+        exec {ROOT_FD}>&-
+        ROOT_FD=""
+        # give the helper a moment to stop OWL and hand Wi-Fi back to NetworkManager
+        for _ in $(seq 1 20); do
+            [[ -e "/sys/class/net/$AWDL_IFACE" ]] || break
+            sleep 0.25
+        done
+    fi
+}
+
+opendrop() {
+    "$PY" -m opendrop "$@"
+}
+
+cmd="${1:-receive}"
+[[ $# -gt 0 ]] && shift
+
+case "$cmd" in
+    receive)
+        start_owl
+        mkdir -p "$OUTPUT"
+        echo "Ready. On your iPhone, set AirDrop to 'Everyone for 10 Minutes' and pick '$NAME'."
+        echo "Files are saved to $OUTPUT. Press Ctrl+C to stop."
+        opendrop receive -n "$NAME" -m "OpenDrop" -o "$OUTPUT" --notify "$@"
+        ;;
+    find | send)
+        start_owl
+        opendrop "$cmd" -n "$NAME" "$@"
+        ;;
+    check)
+        check_card
+        ;;
+    opendrop)
+        opendrop "$@"
+        ;;
+    help | -h | --help)
+        usage
+        ;;
+    *)
+        usage >&2
+        exit 2
+        ;;
+esac
